@@ -23,7 +23,7 @@
   .page svg{position:absolute;inset:0;width:100%;height:100%;user-select:none}
   body[data-tool="hand"] .page svg{pointer-events:none}
   body:not([data-tool="hand"]) .page svg{touch-action:none}
-  body[data-tool="ai"] .page svg{cursor:crosshair}
+  body[data-tool="ai"] .page svg,body[data-tool="focus"] .page svg,body[data-tool="check"] .page svg{cursor:crosshair}
   #empty{margin:auto;text-align:center;color:var(--muted);max-width:340px}
   #empty h2{color:var(--text);margin:0 0 6px}
   .big{background:var(--accent);border:0;border-radius:12px;padding:12px 20px;color:#fff;font-weight:600}
@@ -63,15 +63,32 @@
   .menu.open{opacity:1;pointer-events:auto;transform:none!important}
 
   /* Araçlar: yukarıdan aşağı açılır */
-  #toolsMenu{top:72px;right:10px;width:64px;display:flex;flex-direction:column;gap:6px;
-    transform:translateY(-24px)}
+  #toolsMenu{top:72px;right:10px;display:grid;grid-template-columns:repeat(2,48px);gap:6px;
+    max-height:calc(100vh - 84px);max-height:calc(100dvh - 84px);overflow-y:auto;transform:translateY(-24px)}
   .tool{width:48px;height:48px;border-radius:12px;border:2px solid transparent;background:transparent;
     display:grid;place-items:center}
   .tool svg{width:26px;height:26px}
   .tool.active{border-color:var(--accent);background:rgba(79,157,255,.18)}
-  .sep{height:1px;background:var(--line);margin:2px 4px}
+  .sep{height:1px;background:var(--line);margin:2px 4px;grid-column:1/-1}
+  #aiBtn{width:48px}
+  @media (max-height:520px){
+    #toolsMenu{grid-template-columns:repeat(3,44px);top:68px}
+    .tool{width:44px;height:44px} #aiBtn{width:44px}
+  }
+  /* Bölgeye odaklanma çubuğu */
+  #focusBar{position:fixed;right:12px;bottom:12px;z-index:25;display:none;gap:8px}
+  #focusBar.show{display:flex}
+  body.focus-on #pageInfo{display:none}
+  #focusBar button{height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(6px)}
+  #focusBar #focusSolve{background:linear-gradient(135deg,#7c4dff,#4f9dff);border-color:transparent;color:#fff;font-weight:600}
   #aiBtn{background:linear-gradient(135deg,#7c4dff,#4f9dff);border-radius:12px}
-  #aiBtn.active{border-color:#fff}
+  #aiBtn.active,#checkBtn.active{border-color:#fff}
+  #checkBtn{width:48px;background:linear-gradient(135deg,#00b86b,#4f9dff);border-radius:12px}
+  @media (max-height:520px){ #checkBtn{width:44px} }
+  #aiActions{display:none;gap:8px;flex-wrap:wrap;margin-top:12px}
+  #aiActions.show{display:flex}
+  #aiActions button{height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#2f3541}
+  #aiQuota{margin-top:10px;color:var(--muted);font-size:12px}
 
   /* Renkler: sağdan sola açılır */
   #colorsMenu{top:10px;right:76px;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 96px);
@@ -102,13 +119,13 @@
 <body data-tool="hand">
 
 <div id="topLeft">
-  <button class="btn" id="openBtn" title="PDF aç">📂 PDF aç</button>
+  <button class="btn" id="openBtn" title="PDF veya fotoğraf aç">📂 PDF / Foto</button>
   <button class="btn" id="zoomOut" title="Uzaklaştır" aria-label="Uzaklaştır">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
   <span id="zoomLabel">100%</span>
   <button class="btn" id="zoomIn" title="Yakınlaştır" aria-label="Yakınlaştır">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>
-  <input type="file" id="file" accept="application/pdf" hidden>
+  <input type="file" id="file" accept="application/pdf,image/*" multiple hidden>
 </div>
 
 <div id="slideWrap"><input id="slider" type="range" min="0" max="1000" value="0" aria-label="Sayfada gezin"></div>
@@ -116,9 +133,9 @@
 
 <div id="viewer">
   <div id="empty">
-    <h2>Bir PDF aç</h2>
-    <p>Sol üstten <b>PDF aç</b> tuşuna bas ya da dosyayı buraya sürükle.</p>
-    <button class="big" id="openBtn2">PDF seç</button>
+    <h2>PDF ya da fotoğraf aç</h2>
+    <p>Sol üstten <b>PDF / Foto</b> tuşuna bas ya da dosyayı buraya sürükle. Birden fazla fotoğraf seçersen sayfa sayfa dizilir.</p>
+    <button class="big" id="openBtn2">Dosya seç</button>
   </div>
 </div>
 
@@ -129,11 +146,14 @@
 <div id="toolsMenu" class="menu"></div>
 <div id="colorsMenu" class="menu"></div>
 
+<div id="focusBar"><button id="focusSolve">✨ Bölgeyi çöz</button><button id="focusExit">✕ Tüm sayfa</button></div>
 <div id="aiSheet">
   <header><span>✨ Yapay Zeka (Gemini)</span><button class="btn" id="aiClose" style="height:34px">Kapat</button></header>
   <div id="keyRow"><input id="keyInput" type="password" placeholder="Gemini API anahtarı (AIza... ile başlar)" autocomplete="off"><button class="big" id="keySave">Kaydet</button></div>
   <img id="aiImg" alt="Seçilen alan" hidden>
   <div id="aiAnswer"></div>
+  <div id="aiActions"><button id="hintMore">💡 Daha açık ipucu</button><button id="hintFull">Çözümü göster</button><button id="clearMarks">İşaretleri sil</button></div>
+  <div id="aiQuota"></div>
 </div>
 <div id="toast"></div>
 
@@ -152,15 +172,16 @@ const cleanAI = t => t
   .replace(/\*([^*\n]*[A-Za-zÇĞİÖŞÜçğıöşü][^*\n]*)\*/g,'$1')
   .replace(/^#+\s*/gm,'').replace(/`/g,'').replace(/^\s*-\s+/gm,'• ');
 const COLORS = ['#e53935','#fb8c00','#fdd835','#43a047','#1e88e5','#8e24aa','#212121','#ffffff'];
-const MIN_ZOOM = .4, MAX_ZOOM = 4;
+const MIN_ZOOM = .4, MAX_ZOOM = 6;
 
 /* =====================  DURUM  ===================== */
 const $ = id => document.getElementById(id);
 const viewer = $('viewer'), slider = $('slider');
 let pdf = null, pages = [];            // pages[i] = {n,W,H,el,canvas,svg,shapes,scale,task,aiRect}
+const isRegion = t => t === 'ai' || t === 'focus' || t === 'check';
 let zoom = 1, tool = 'hand', prevTool = 'hand', color = COLORS[0], width = 4;
 let sel = null;                        // {page, id}
-let drag = null, nextId = 1, sliderBusy = false, activePointer = null;
+let drag = null, nextId = 1, sliderBusy = false, activePointer = null, focus = null;
 
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -176,11 +197,13 @@ const ICONS = {
   circle:ic('<circle cx="12" cy="12" r="8"/>'),
   select:ic('<path d="M5 3l14 8-6 2-2 6z"/>'),
   erase: ic('<path d="M4 17l9-11 7 6-7 8H8z"/><path d="M9 20h11"/>'),
+  focus: ic('<path d="M6 3v13a2 2 0 002 2h13"/><path d="M3 6h13a2 2 0 012 2v13"/>'),
+  check: ic('<circle cx="12" cy="12" r="9"/><path d="M7.5 12.5l3 3 6-7"/>'),
   ai:    ic('<path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800z"/><path d="M19 16l.8 2.200L22 19l-2.200.8L19 22l-.8-2.200L16 19l2.200-.8z"/>')
 };
 const TOOLS = [
-  ['pen','Kalem'],['ray','Işın'],['rect','Kare'],['tri','Üçgen'],['circle','Daire'],
-  null,['select','Seç / taşı'],['erase','Sil'],['hand','Kaydır']
+  ['pen','Kalem'],['ray','Işın'],['rect','Kare'],['tri','Üçgen'],['circle','Daire'],['select','Seç / taşı'],
+  null,['erase','Silgi'],['hand','Kaydır'],['focus','Bölgeye odaklan']
 ];
 
 /* =====================  MENÜLER  ===================== */
@@ -190,8 +213,8 @@ function buildMenus(){
   toolsMenu.innerHTML = TOOLS.map(t => t
     ? `<button class="tool" data-tool="${t[0]}" title="${t[1]}" aria-label="${t[1]}">${ICONS[t[0]]}</button>`
     : '<div class="sep"></div>').join('')
-    + '<div class="sep"></div>'
-    + `<button class="tool" id="aiBtn" title="Yapay zeka" aria-label="Yapay zeka">${ICONS.ai}</button>`;
+    + `<button class="tool" id="aiBtn" title="Yapay zeka: soruyu çöz" aria-label="Yapay zeka">${ICONS.ai}</button>`
+    + `<button class="tool" id="checkBtn" title="Çözümümü kontrol et" aria-label="Çözümümü kontrol et">${ICONS.check}</button>`;
 
   colorsMenu.innerHTML = COLORS.map(c =>
     `<button class="sw" data-color="${c}" style="background:${c}" aria-label="Renk ${c}"></button>`).join('')
@@ -200,6 +223,8 @@ function buildMenus(){
   toolsMenu.addEventListener('click', e => {
     const b = e.target.closest('.tool'); if(!b) return;
     if(b.id === 'aiBtn'){ startAI(); return; }
+    if(b.id === 'checkBtn'){ startCheck(); return; }
+    if(b.dataset.tool === 'focus'){ startFocus(); return; }
     setTool(b.dataset.tool);
   });
   colorsMenu.addEventListener('click', e => {
@@ -218,12 +243,14 @@ function refreshUI(){
   document.body.dataset.tool = tool;
   toolsMenu.querySelectorAll('.tool[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
   $('aiBtn').classList.toggle('active', tool === 'ai');
+  $('checkBtn').classList.toggle('active', tool === 'check');
   colorsMenu.querySelectorAll('.sw').forEach(b => b.classList.toggle('active', b.dataset.color === color));
   fab.style.setProperty('--cur', color);
-  fab.innerHTML = ICONS[tool === 'ai' ? 'ai' : tool];
+  fab.innerHTML = ICONS[tool];
 }
 function setTool(t){
   tool = t;
+  if(t === 'erase') toast('Silgi boyutu: Kalınlık ayarı');
   if(t === 'hand' || t === 'erase' || t === 'pen') sel = null;
   pages.forEach((_, i) => render(i));
   refreshUI();
@@ -258,32 +285,73 @@ function closeMenus(){ toolsMenu.classList.remove('open'); colorsMenu.classList.
 
 /* =====================  PDF YÜKLEME  ===================== */
 $('openBtn').onclick = $('openBtn2').onclick = () => $('file').click();
-$('file').onchange = e => { const f = e.target.files[0]; if(f) loadFile(f); e.target.value = ''; };
+$('file').onchange = e => { const fl = [...e.target.files]; if(fl.length) loadFiles(fl); e.target.value = ''; };
 ['dragover','drop'].forEach(ev => window.addEventListener(ev, e => {
   e.preventDefault();
-  if(ev === 'drop' && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  if(ev === 'drop' && e.dataTransfer.files.length) loadFiles([...e.dataTransfer.files]);
 }));
 
-async function loadFile(f){
-  if(f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)){ toast('Lütfen bir PDF seç'); return; }
-  loadPdf(await f.arrayBuffer());
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const isImg = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(f.name);
+
+async function loadFiles(files){
+  const pdfFile = files.find(isPdf);
+  try{
+    if(pdfFile){ await loadPdf(await pdfFile.arrayBuffer()); return; }
+    const imgs = files.filter(isImg).sort((a,b) => a.name.localeCompare(b.name, undefined, {numeric:true}));
+    if(!imgs.length){ toast('Lütfen PDF ya da fotoğraf seç'); return; }
+    await loadImages(imgs);
+  }catch(err){ toast('Dosya açılamadı: ' + (err.message || err)); }
 }
 
 async function loadPdf(buf){
-  pages.forEach(p => p.task && p.task.cancel());
   pdf = await pdfjsLib.getDocument({data: buf}).promise;
-  viewer.innerHTML = ''; pages = []; sel = null;
+  const list = [];
   for(let n = 1; n <= pdf.numPages; n++){
-    const pg = await pdf.getPage(n);
-    const vp = pg.getViewport({scale:1});
+    const pg = await pdf.getPage(n), vp = pg.getViewport({scale:1});
+    list.push({pg, W:vp.width, H:vp.height});
+  }
+  mountPages(list);
+}
+
+/* Fotoğraf, PDF sayfası gibi davranan sahte bir "sayfa" olur */
+function loadImage(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error(file.name + ' okunamadı (HEIC ise JPEG olarak seç)'));
+    img.src = url;
+  });
+}
+async function loadImages(files){
+  const list = [];
+  for(const f of files){
+    const img = await loadImage(f);
+    const W = 800, H = Math.max(1, Math.round(W * img.naturalHeight / img.naturalWidth));
+    list.push({W, H, pg:{
+      getViewport: ({scale}) => ({width: W*scale, height: H*scale}),
+      render: ({canvasContext:ctx, viewport:vp}) => {
+        ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, 0, 0, vp.width, vp.height);
+        return {promise: Promise.resolve(), cancel(){}};
+      }
+    }});
+  }
+  mountPages(list);
+}
+
+function mountPages(list){
+  pages.forEach(p => p.task && p.task.cancel());
+  exitFocus(true);
+  viewer.innerHTML = ''; pages = []; sel = null;
+  list.forEach((d, idx) => {
     const el = document.createElement('div'); el.className = 'page';
     const canvas = document.createElement('canvas');
     const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('viewBox', `0 0 ${vp.width} ${vp.height}`);
+    svg.setAttribute('viewBox', `0 0 ${d.W} ${d.H}`);
     el.append(canvas, svg); viewer.append(el);
-    const p = {n, pg, W:vp.width, H:vp.height, el, canvas, svg, shapes:[], scale:0, task:null, aiRect:null};
-    pages.push(p); bindPage(p, n-1);
-  }
+    const p = {n: idx+1, pg:d.pg, W:d.W, H:d.H, el, canvas, svg, shapes:[], scale:0, task:null, aiRect:null, ring:null};
+    pages.push(p); bindPage(p, idx);
+  });
   zoom = Math.min(1.6, Math.max(MIN_ZOOM, (viewer.clientWidth - 72) / pages[0].W));
   applyZoom(); updateInfo(); refreshUI();
   slider.value = 0; viewer.scrollTop = 0;
@@ -292,6 +360,7 @@ async function loadPdf(buf){
 /* =====================  ZOOM & KAYDIRMA  ===================== */
 function applyZoom(){
   pages.forEach(p => { p.el.style.width = p.W*zoom + 'px'; p.el.style.height = p.H*zoom + 'px'; });
+  styleFocus();
   $('zoomLabel').textContent = Math.round(zoom*100) + '%';
   if(sel) render(sel.page);
   scheduleRender();
@@ -323,6 +392,7 @@ viewer.addEventListener('pointerdown', e => { if(!e.target.closest('.menu')) clo
 
 function updateInfo(){
   if(!pages.length){ $('pageInfo').textContent = '–'; return; }
+  if(focus){ $('pageInfo').textContent = `Odak · sayfa ${focus.i+1}`; return; }
   const mid = viewer.getBoundingClientRect().top + viewer.clientHeight/2;
   let cur = pages.length;
   for(let i=0;i<pages.length;i++){ if(pages[i].el.getBoundingClientRect().bottom > mid){ cur = i+1; break; } }
@@ -336,7 +406,7 @@ function renderVisible(){
   const want = Math.min(zoom * Math.min(window.devicePixelRatio||1, 2), 4096 / Math.max(...pages.map(p=>Math.max(p.W,p.H))));
   for(const p of pages){
     const r = p.el.getBoundingClientRect();
-    const near = r.bottom > vr.top - 700 && r.top < vr.bottom + 700;
+    const near = p.el.style.display !== 'none' && r.bottom > vr.top - 700 && r.top < vr.bottom + 700;
     if(!near || Math.abs(p.scale - want) < .01) continue;
     renderPage(p, want);
   }
@@ -366,6 +436,14 @@ const bboxOf = s => {
 const findSel = () => sel && pages[sel.page].shapes.find(s => s.id === sel.id);
 
 function shapeSvg(s){
+  return shapeBody(s) + labelSvg(s);
+}
+function labelSvg(s){
+  if(!s.label) return '';
+  const b = bboxOf(s), fs = 13;
+  return `<text x="${b.l}" y="${Math.max(fs, b.t - 4)}" font-size="${fs}" font-weight="700" fill="${s.c}" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none" font-family="system-ui,sans-serif">${String(s.label).replace(/[&<>]/g, '')}</text>`;
+}
+function shapeBody(s){
   const a = `data-id="${s.id}" stroke="${s.c}" stroke-width="${s.sw}" stroke-linecap="round" stroke-linejoin="round"`;
   switch(s.t){
     case 'pen': return `<path ${a} fill="none" d="M${s.pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')}"/>`;
@@ -400,6 +478,7 @@ function render(i){
   const p = pages[i]; if(!p) return;
   let h = p.shapes.map(shapeSvg).join('');
   if(sel && sel.page === i){ const s = findSel(); if(s) h += handlesSvg(s, p); }
+  if(p.ring) h += `<circle cx="${p.ring.x}" cy="${p.ring.y}" r="${p.ring.r}" fill="rgba(255,255,255,.12)" stroke="#fff" stroke-width="${1.5*p.W/p.el.clientWidth}" stroke-dasharray="${5*p.W/p.el.clientWidth} ${4*p.W/p.el.clientWidth}" pointer-events="none"/>`;
   if(p.aiRect){ const r = p.aiRect;
     h += `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="rgba(124,77,255,.15)" stroke="#7c4dff" stroke-width="${2*p.W/p.el.clientWidth}" stroke-dasharray="8 5"/>`; }
   p.svg.innerHTML = h;
@@ -408,6 +487,83 @@ function render(i){
 function pt(e, p){
   const r = p.svg.getBoundingClientRect();
   return [(e.clientX - r.left)/r.width*p.W, (e.clientY - r.top)/r.height*p.H];
+}
+
+const TOUCH_TOL = 16;   // piksel: parmakla çizgiye "yaklaşmak" yeterli
+const segDist = (px,py,x1,y1,x2,y2) => {
+  const dx = x2-x1, dy = y2-y1, l2 = dx*dx + dy*dy;
+  let t = l2 ? ((px-x1)*dx + (py-y1)*dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t*dx), py - (y1 + t*dy));
+};
+function shapeDist(s, x, y){
+  switch(s.t){
+    case 'pen': { const q = s.pts; if(q.length === 1) return Math.hypot(x-q[0][0], y-q[0][1]);
+      let d = 1e9; for(let k = 1; k < q.length; k++) d = Math.min(d, segDist(x,y,q[k-1][0],q[k-1][1],q[k][0],q[k][1])); return d; }
+    case 'ray': return segDist(x,y,s.x1,s.y1,s.x2,s.y2);
+    case 'rect': { const l=s.x, t=s.y, r=s.x+s.w, b=s.y+s.h;
+      return Math.min(segDist(x,y,l,t,r,t), segDist(x,y,r,t,r,b), segDist(x,y,r,b,l,b), segDist(x,y,l,b,l,t)); }
+    case 'tri': { const ax=s.x+s.w/2, ay=s.y, bx=s.x+s.w, by=s.y+s.h, cx=s.x, cy=s.y+s.h;
+      return Math.min(segDist(x,y,ax,ay,bx,by), segDist(x,y,bx,by,cx,cy), segDist(x,y,cx,cy,ax,ay)); }
+    case 'circle': { const rx = s.w/2, ry = s.h/2; if(rx < .5 || ry < .5) return 1e9;
+      return Math.abs(Math.hypot((x-s.x-rx)/rx, (y-s.y-ry)/ry) - 1) * Math.min(rx, ry); }
+  }
+  return 1e9;
+}
+const isHit = (s, x, y, tol) => shapeDist(s, x, y) - s.sw/2 <= tol;
+function hitTop(p, x, y, tol){ for(let k = p.shapes.length-1; k >= 0; k--) if(isHit(p.shapes[k], x, y, tol)) return p.shapes[k]; return null; }
+/* ---- Kısmi silgi: halkanın içine kalan parçayı siler, geri kalanı bırakır ---- */
+function densify(pts, step, closed){
+  const out = [];
+  const n = closed ? pts.length : pts.length - 1;
+  for(let k = 0; k < n; k++){
+    const a = pts[k], b = pts[(k+1) % pts.length], d = Math.hypot(b[0]-a[0], b[1]-a[1]), m = Math.max(1, Math.ceil(d/step));
+    for(let q = 0; q < m; q++) out.push([a[0] + (b[0]-a[0])*q/m, a[1] + (b[1]-a[1])*q/m]);
+  }
+  if(!closed) out.push(pts[pts.length-1]);
+  return out;
+}
+function strokesOf(s){      // şekli çizgi parçalarına ayır: [{pts, closed}]
+  switch(s.t){
+    case 'pen':  return [{pts: s.pts.map(q => q.slice()), closed:false}];
+    case 'rect': return [{pts: [[s.x,s.y],[s.x+s.w,s.y],[s.x+s.w,s.y+s.h],[s.x,s.y+s.h]], closed:true}];
+    case 'tri':  return [{pts: [[s.x+s.w/2,s.y],[s.x+s.w,s.y+s.h],[s.x,s.y+s.h]], closed:true}];
+    case 'circle': { const rx = s.w/2, ry = s.h/2, cx = s.x+rx, cy = s.y+ry, n = 96, pts = [];
+      for(let k = 0; k < n; k++){ const a = k/n*2*Math.PI; pts.push([cx + rx*Math.cos(a), cy + ry*Math.sin(a)]); }
+      return [{pts, closed:true}]; }
+    case 'ray': { const ang = Math.atan2(s.y2-s.y1, s.x2-s.x1), hs = 8 + s.sw*2;
+      const hp = a => [s.x2 - hs*Math.cos(ang+a), s.y2 - hs*Math.sin(ang+a)];
+      return [{pts:[[s.x1,s.y1],[s.x2,s.y2]], closed:false}, {pts:[hp(.45),[s.x2,s.y2],hp(-.45)], closed:false}]; }
+  }
+  return [];
+}
+function eraseAt(p, x, y, r){
+  let changed = false; const out = [];
+  for(const s of p.shapes){
+    if(shapeDist(s, x, y) - s.sw/2 > r){ out.push(s); continue; }      // değmiyor
+    const reach = r + s.sw/2, step = Math.max(.8, reach/4);
+    let touched = false; const pieces = [];
+    for(const st of strokesOf(s)){
+      const pts = densify(st.pts, step, st.closed);
+      const keep = pts.map(q => Math.hypot(q[0]-x, q[1]-y) > reach);
+      if(keep.every(Boolean)){ pieces.push(pts); continue; }
+      touched = true;
+      let runs = [], cur = [];
+      pts.forEach((q, k) => { if(keep[k]) cur.push(q); else { if(cur.length) runs.push(cur); cur = []; } });
+      if(cur.length) runs.push(cur);
+      if(st.closed && runs.length > 1 && keep[0] && keep[keep.length-1]){   // kapalı şekilde baş ve son parçayı birleştir
+        const last = runs.pop(); runs[0] = last.concat(runs[0]);
+      }
+      runs.forEach(rn => { if(rn.length > 1) pieces.push(rn); });
+    }
+    if(!touched){ out.push(s); continue; }
+    changed = true;
+    pieces.forEach(pt => out.push({id: nextId++, t:'pen', c:s.c, sw:s.sw, pts:pt}));
+  }
+  if(changed){
+    p.shapes = out;
+    if(sel && pages[sel.page] === p && !out.some(s => s.id === sel.id)) sel = null;
+  }
+  return changed;
 }
 
 function bindPage(p, i){
@@ -420,8 +576,8 @@ function bindPage(p, i){
     const [x,y] = pt(e,p), tg = e.target;
     svg.setPointerCapture(e.pointerId);
 
-    if(tool === 'ai'){ const ax = Math.max(0,Math.min(p.W,x)), ay = Math.max(0,Math.min(p.H,y));
-      p.aiRect = {x:ax,y:ay,w:0,h:0}; drag = {k:'ai', i, x0:ax, y0:ay}; return; }
+    if(isRegion(tool)){ const ax = Math.max(0,Math.min(p.W,x)), ay = Math.max(0,Math.min(p.H,y));
+      p.aiRect = {x:ax,y:ay,w:0,h:0}; drag = {k:'ai', mode:tool, i, x0:ax, y0:ay}; return; }
 
     const h = tg.dataset && tg.dataset.h;
     if(h && sel && sel.page === i){
@@ -429,15 +585,17 @@ function bindPage(p, i){
       drag = {k:'resize', i, h, s, ob:bboxOf(s), orig:JSON.parse(JSON.stringify(s))};
       return;
     }
-    const id = tg.dataset && tg.dataset.id ? +tg.dataset.id : null;
+    const tol = TOUCH_TOL * p.W / p.el.clientWidth;         // parmak payı (ekran pikseli → birim)
     if(tool === 'erase'){
-      if(id){ p.shapes = p.shapes.filter(s => s.id !== id); render(i); }
-      drag = {k:'erase', i}; return;
+      const er = (10 + width*2) * p.W / p.el.clientWidth;      // silgi yarıçapı (kalınlık ayarına bağlı)
+      eraseAt(p, x, y, er); p.ring = {x, y, r: er};
+      drag = {k:'erase', i, lx:x, ly:y, tol:er}; render(i); return;
     }
     if(tool === 'select'){
-      if(id){ sel = {page:i, id}; const s = findSel(); drag = {k:'move', i, s, x0:x, y0:y, orig:JSON.parse(JSON.stringify(s))};
-        pages.forEach((_,j)=>render(j)); }
-      else { sel = null; pages.forEach((_,j)=>render(j)); }
+      const hit = hitTop(p, x, y, tol);
+      if(hit){ sel = {page:i, id:hit.id}; drag = {k:'move', i, s:hit, x0:x, y0:y, orig:JSON.parse(JSON.stringify(hit))}; }
+      else sel = null;
+      pages.forEach((_,j)=>render(j));
       return;
     }
     // yeni şekil
@@ -459,9 +617,10 @@ function bindPage(p, i){
       r.x = Math.min(cx,drag.x0); r.y = Math.min(cy,drag.y0); r.w = Math.abs(cx-drag.x0); r.h = Math.abs(cy-drag.y0);
     }
     else if(drag.k === 'erase'){
-      const el = document.elementFromPoint(e.clientX, e.clientY);
-      const id = el && el.dataset && +el.dataset.id;
-      if(id && p.shapes.some(s => s.id === id)) p.shapes = p.shapes.filter(s => s.id !== id);
+      // hızlı sürüklemede atlamasın: iki nokta arasını sık aralıkla tara
+      const dx = x - drag.lx, dy = y - drag.ly, n = Math.max(1, Math.ceil(Math.hypot(dx,dy) / (drag.tol/3)));
+      for(let k = 1; k <= n; k++) eraseAt(p, drag.lx + dx*k/n, drag.ly + dy*k/n, drag.tol);
+      drag.lx = x; drag.ly = y; p.ring = {x, y, r: drag.tol};
     }
     else if(drag.k === 'draw'){
       const s = drag.s;
@@ -484,7 +643,8 @@ function bindPage(p, i){
     activePointer = null;
     if(!drag || drag.i !== i){ return; }
     const d = drag; drag = null;
-    if(d.k === 'ai'){ finishAI(i); return; }
+    if(d.k === 'erase'){ p.ring = null; render(i); return; }
+    if(d.k === 'ai'){ d.mode === 'focus' ? finishFocus(i) : d.mode === 'check' ? finishCheck(i) : finishAI(i); return; }
     if(d.k === 'draw'){
       const b = bboxOf(d.s);
       if((b.r-b.l) < 3 && (b.b-b.t) < 3 && d.s.t !== 'pen'){ p.shapes = p.shapes.filter(s => s !== d.s); }
@@ -526,27 +686,168 @@ window.addEventListener('keydown', e => {
 
 /* =====================  YAPAY ZEKA  ===================== */
 function startAI(){
-  if(!pages.length){ toast('Önce bir PDF aç'); return; }
-  prevTool = tool === 'ai' ? prevTool : tool;
+  if(!pages.length){ toast('Önce bir PDF ya da fotoğraf aç'); return; }
+  prevTool = isRegion(tool) ? prevTool : tool;
   tool = 'ai'; sel = null; pages.forEach((_,j)=>render(j));
   closeMenus(); refreshUI(); toast('Soruyu parmağınla seç (alanı çiz)');
 }
 
-async function finishAI(i){
+function finishAI(i){
   const p = pages[i], r = p.aiRect; p.aiRect = null; render(i);
-  tool = prevTool === 'ai' ? 'hand' : prevTool; refreshUI();
+  tool = isRegion(prevTool) ? 'hand' : prevTool; refreshUI();
   if(!r || r.w < 12 || r.h < 12){ toast('Alan çok küçük, tekrar dene'); return; }
-  if(!p.scale){ toast('Sayfa henüz yüklenmedi, biraz bekleyip tekrar dene'); return; }
-  // seçilen alanı sayfa görüntüsünden kırp (en uzun kenar en fazla 1600 px)
+  cropAndAsk(p, r);
+}
+
+/* Seçilen alanı sayfadan kırp. withInk=true ise öğrencinin kalem çizimleri de görüntüye işlenir. */
+async function cropCanvas(p, r, withInk){
   const k = p.canvas.width / p.W, down = Math.min(1, 1600 / Math.max(r.w*k, r.h*k));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(r.w*k*down)); c.height = Math.max(1, Math.round(r.h*k*down));
-  c.getContext('2d').drawImage(p.canvas, r.x*k, r.y*k, r.w*k, r.h*k, 0, 0, c.width, c.height);
-  const dataUrl = c.toDataURL('image/png');
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(p.canvas, r.x*k, r.y*k, r.w*k, r.h*k, 0, 0, c.width, c.height);
+  const inks = withInk ? p.shapes.filter(s => !s.ai) : [];
+  if(inks.length){
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.x} ${r.y} ${r.w} ${r.h}" width="${c.width}" height="${c.height}">${inks.map(shapeSvg).join('')}</svg>`;
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+  }
+  return c.toDataURL('image/png');
+}
+
+async function cropAndAsk(p, r){
+  if(!p.scale){ toast('Sayfa henüz yüklenmedi, biraz bekleyip tekrar dene'); return; }
+  const dataUrl = await cropCanvas(p, r, false);
   $('aiImg').src = dataUrl; $('aiImg').hidden = false;
+  $('aiActions').classList.remove('show'); lastCheck = null;
   $('aiSheet').classList.add('open');
   askGemini(dataUrl.split(',')[1]);
 }
+
+/* ---- Günlük hak (bu cihaz) ---- */
+const AI_DAILY_LIMIT = 15;                       // worker.js'teki PER_DEVICE_PER_DAY ile aynı olsun
+const lsGet = k => { try { return localStorage.getItem(k); } catch(_) { return (window.__ls || {})[k] || null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(_) { (window.__ls = window.__ls || {})[k] = v; } };
+const todayKey = () => new Date().toISOString().slice(0, 10);
+const deviceId = (() => { let v = lsGet('ai_dev'); if(!v){ v = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)); lsSet('ai_dev', v); } return v; })();
+function usedToday(){ try{ const u = JSON.parse(lsGet('ai_usage') || '{}'); return u.day === todayKey() ? u.n : 0; }catch(_){ return 0; } }
+function setUsed(n){ lsSet('ai_usage', JSON.stringify({day: todayKey(), n})); showQuota(); }
+function showQuota(){ if(!WORKER_URL){ $('aiQuota').textContent = ''; return; } $('aiQuota').textContent = `Bugünkü yapay zeka hakkın: ${Math.max(0, AI_DAILY_LIMIT - usedToday())} / ${AI_DAILY_LIMIT} kaldı`; }
+
+async function callAI(body){
+  if(usedToday() >= AI_DAILY_LIMIT) throw new Error(`Bugünlük ${AI_DAILY_LIMIT} yapay zeka hakkın doldu. Yarın tekrar dene.`);
+  const res = await fetch(WORKER_URL.replace(/\/$/,'') + '/ai', {method:'POST', headers:{'Content-Type':'application/json','X-Device':deviceId}, body: JSON.stringify(body)});
+  const j = await res.json();
+  if(!res.ok){ if(j.limit) setUsed(AI_DAILY_LIMIT); throw new Error(j.error || res.statusText); }
+  setUsed(typeof j.remaining === 'number' ? AI_DAILY_LIMIT - j.remaining : usedToday() + 1);
+  return j;
+}
+
+/* =====================  ÇÖZÜMÜMÜ KONTROL ET  =====================
+   Öğrenci soruyu kalemle çözer, soru + çözümü seçer. Yapay zeka cevabı vermeden
+   hatayı bulur, hatalı yerleri sayfada işaretler, kademeli ipucu verir. */
+let lastCheck = null;
+const AI_COLOR = '#d500f9';
+function startCheck(){
+  if(!pages.length){ toast('Önce bir PDF ya da fotoğraf aç'); return; }
+  if(!WORKER_URL){ toast('Bu özellik için Cloudflare sunucusu gerekir'); return; }
+  prevTool = isRegion(tool) ? prevTool : tool;
+  tool = 'check'; sel = null; pages.forEach((_,j)=>render(j));
+  closeMenus(); refreshUI(); toast('Soruyu ve kendi çözümünü birlikte seç');
+}
+async function finishCheck(i){
+  const p = pages[i], r = p.aiRect; p.aiRect = null; render(i);
+  tool = isRegion(prevTool) ? 'hand' : prevTool; refreshUI();
+  if(!r || r.w < 20 || r.h < 20){ toast('Alan çok küçük, tekrar dene'); return; }
+  if(!p.scale){ toast('Sayfa henüz yüklenmedi, biraz bekleyip tekrar dene'); return; }
+  if(!p.shapes.some(s => !s.ai)){ toast('Önce soruyu kalemle çözmelisin'); return; }
+  const dataUrl = await cropCanvas(p, r, true);
+  $('aiImg').src = dataUrl; $('aiImg').hidden = false;
+  lastCheck = {page:i, rect:r, b64:dataUrl.split(',')[1], hint:1};
+  $('aiSheet').classList.add('open'); $('keyRow').style.display = 'none';
+  runCheck(1);
+}
+async function runCheck(hint){
+  const c = lastCheck, out = $('aiAnswer'); if(!c) return;
+  $('aiActions').classList.remove('show'); showQuota();
+  out.innerHTML = '<span class="spin"></span>Çözümün inceleniyor…';
+  try{
+    const j = await callAI({image:c.b64, mode:'check', hint});
+    c.hint = hint;
+    const verdict = {dogru:'Sonuç: Çözümün doğru görünüyor.', hatali:'Sonuç: Çözümünde bir hata var.', belirsiz:'Sonuç: Emin olamadım.'}[j.verdict] || '';
+    let txt = verdict + '\n\n' + cleanAI(j.text || '');
+    if(j.marks && j.marks.length) txt += '\n\nİşaretler:\n' + j.marks.map((m,k) => `${k+1}) ${cleanAI(m.note || 'Buraya bak')}`).join('\n');
+    out.textContent = txt.trim();
+    drawMarks(pages[c.page], c.rect, j.marks || []);
+    $('hintMore').style.display = (hint < 3 && j.verdict !== 'dogru') ? '' : 'none';
+    $('hintFull').style.display = (hint < 3 && j.verdict !== 'dogru') ? '' : 'none';
+    $('aiActions').classList.add('show');
+  }catch(err){ out.textContent = 'Hata: ' + err.message; }
+}
+function drawMarks(p, r, marks){
+  p.shapes = p.shapes.filter(s => !s.ai);
+  marks.forEach((m, k) => {
+    const [y1,x1,y2,x2] = m.box_2d;
+    const bx = r.x + x1/1000*r.w, by = r.y + y1/1000*r.h, bw = (x2-x1)/1000*r.w, bh = (y2-y1)/1000*r.h;
+    const base = {id: nextId++, c: AI_COLOR, sw: 3, ai: true, label: String(k+1)};
+    if(m.shape === 'underline') p.shapes.push({...base, t:'pen', pts:[[bx, by+bh+3],[bx+bw, by+bh+3]]});
+    else if(m.shape === 'arrow'){ const cx = bx + bw/2; p.shapes.push({...base, t:'ray', x1:cx, y1:Math.max(2, by-34), x2:cx, y2:Math.max(6, by-3)}); }
+    else { const pad = Math.max(5, Math.min(bw, bh)*.2); p.shapes.push({...base, t:'circle', x:bx-pad, y:by-pad, w:bw+2*pad, h:bh+2*pad}); }
+  });
+  render(pages.indexOf(p));
+}
+$('hintMore').onclick = () => lastCheck && runCheck(Math.min(3, lastCheck.hint + 1));
+$('hintFull').onclick = () => lastCheck && runCheck(3);
+$('clearMarks').onclick = () => { pages.forEach((p, i) => { if(p.shapes.some(s => s.ai)){ p.shapes = p.shapes.filter(s => !s.ai); render(i); } }); };
+
+/* =====================  BÖLGEYE ODAKLAN  =====================
+   Seçilen bölge ekranı doldurur, sayfanın geri kalanı gizlenir.
+   Çizim araçları ve yapay zeka odak modunda da çalışır. */
+function startFocus(){
+  if(!pages.length){ toast('Önce bir PDF ya da fotoğraf aç'); return; }
+  prevTool = isRegion(tool) ? prevTool : tool;
+  tool = 'focus'; sel = null; pages.forEach((_,j)=>render(j));
+  closeMenus(); refreshUI(); toast('Odaklanmak istediğin bölgeyi seç');
+}
+function finishFocus(i){
+  const p = pages[i], r = p.aiRect; p.aiRect = null; render(i);
+  tool = isRegion(prevTool) ? 'hand' : prevTool; refreshUI();
+  if(!r || r.w < 20 || r.h < 20){ toast('Alan çok küçük, tekrar dene'); return; }
+  const first = !focus;
+  focus = {i, x:r.x, y:r.y, w:r.w, h:r.h, prev: focus ? focus.prev : {zoom, top:viewer.scrollTop, left:viewer.scrollLeft}};
+  sel = null;
+  const availW = viewer.clientWidth - 72, availH = viewer.clientHeight - 140;
+  zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(availW / r.w, availH / r.h)));
+  pages.forEach((_,j)=>render(j));
+  applyZoom(); updateInfo();
+  $('focusBar').classList.add('show'); document.body.classList.add('focus-on');
+  viewer.scrollTop = 0; viewer.scrollLeft = 0;
+}
+function styleFocus(){
+  const f = focus;
+  pages.forEach((p, j) => {
+    const st = p.el.style;
+    if(!f){ st.display = ''; st.clipPath = ''; st.margin = ''; return; }
+    if(j !== f.i){ st.display = 'none'; return; }
+    const z = zoom, W = p.W, H = p.H;
+    st.display = '';
+    st.clipPath = `inset(${f.y*z}px ${(W-f.x-f.w)*z}px ${(H-f.y-f.h)*z}px ${f.x*z}px)`;
+    st.margin = `${-f.y*z}px ${-(W-f.x-f.w)*z}px ${-(H-f.y-f.h)*z}px ${-f.x*z}px`;
+  });
+  viewer.style.alignItems = (f && f.w*zoom <= viewer.clientWidth - 72) ? 'center' : '';
+}
+function exitFocus(silent){
+  if(!focus) return;
+  const prev = focus.prev; focus = null;
+  $('focusBar').classList.remove('show'); document.body.classList.remove('focus-on');
+  if(silent) { styleFocus(); return; }
+  zoom = prev.zoom; applyZoom(); updateInfo();
+  viewer.scrollTop = prev.top; viewer.scrollLeft = prev.left;
+}
+$('focusExit').onclick = () => exitFocus();
+$('focusSolve').onclick = () => { if(focus){ const f = focus; cropAndAsk(pages[f.i], {x:f.x, y:f.y, w:f.w, h:f.h}); } };
 
 const getKey = () => { try { return localStorage.getItem('gemini_key') || ''; } catch(_) { return window.__gk || ''; } };
 const setKey = v => { try { localStorage.setItem('gemini_key', v); } catch(_) { window.__gk = v; } };
@@ -559,9 +860,7 @@ async function askGemini(b64){
     $('keyRow').style.display = 'none';
     out.innerHTML = '<span class="spin"></span>Yapay zeka inceliyor…';
     try{
-      const res = await fetch(WORKER_URL.replace(/\/$/,'') + '/ai', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({image:b64})});
-      const j = await res.json();
-      if(!res.ok) throw new Error(j.error || res.statusText);
+      const j = await callAI({image:b64, mode:'ask'});
       out.textContent = cleanAI(j.text || '') || 'Cevap üretilemedi.';
     }catch(err){ out.textContent = 'Hata: ' + err.message; }
     return;
@@ -589,6 +888,7 @@ async function askGemini(b64){
 }
 $('keySave').onclick = () => { const v = $('keyInput').value.replace(/\s+/g,''); if(v){ setKey(v); askGemini(lastB64); } };
 $('aiClose').onclick = () => $('aiSheet').classList.remove('open');
+showQuota();
 
 /* =====================  YARDIMCI  ===================== */
 let tT; function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tT); tT = setTimeout(()=>t.classList.remove('show'), 2200); }
