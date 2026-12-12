@@ -89,6 +89,12 @@
   #aiActions.show{display:flex}
   #aiActions button{height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#2f3541}
   #aiQuota{margin-top:10px;color:var(--muted);font-size:12px}
+  #lock{position:fixed;inset:0;z-index:100;background:#1b1e24;display:none;place-items:center;padding:20px}
+  #lock.show{display:grid}
+  #lock .box{width:min(380px,100%);text-align:center}
+  #lock h2{margin:0 0 8px} #lock p{color:var(--muted);margin:0 0 16px}
+  #lock input{width:100%;height:50px;border-radius:12px;border:1px solid var(--line);background:#12141a;color:var(--text);padding:0 14px;font-size:18px;text-align:center;margin-bottom:12px}
+  #lock button{width:100%} #lockMsg{min-height:22px;margin-top:10px;color:#ff8a80;font-size:14px}
 
   /* Renkler: sağdan sola açılır */
   #colorsMenu{top:10px;right:76px;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 96px);
@@ -147,6 +153,12 @@
 <div id="colorsMenu" class="menu"></div>
 
 <div id="focusBar"><button id="focusSolve">✨ Bölgeyi çöz</button><button id="focusExit">✕ Tüm sayfa</button></div>
+<div id="lock"><div class="box">
+  <h2>Erişim kodu gerekli</h2>
+  <p id="lockText">Bu uygulamayı telefonda kullanmak için izin gerekir. Sana verilen kodu gir.</p>
+  <form id="lockForm"><input id="lockInput" type="password" autocomplete="off" placeholder="Erişim kodu"><button class="big" type="submit" id="lockBtn">Giriş</button></form>
+  <div id="lockMsg"></div>
+</div></div>
 <div id="aiSheet">
   <header><span>✨ Yapay Zeka (Gemini)</span><button class="btn" id="aiClose" style="height:34px">Kapat</button></header>
   <div id="keyRow"><input id="keyInput" type="password" placeholder="Gemini API anahtarı (AIza... ile başlar)" autocomplete="off"><button class="big" id="keySave">Kaydet</button></div>
@@ -738,9 +750,13 @@ function showQuota(){ if(!WORKER_URL){ $('aiQuota').textContent = ''; return; } 
 
 async function callAI(body){
   if(usedToday() >= AI_DAILY_LIMIT) throw new Error(`Bugünlük ${AI_DAILY_LIMIT} yapay zeka hakkın doldu. Yarın tekrar dene.`);
-  const res = await fetch(WORKER_URL.replace(/\/$/,'') + '/ai', {method:'POST', headers:{'Content-Type':'application/json','X-Device':deviceId}, body: JSON.stringify(body)});
+  const res = await fetch(WORKER_URL.replace(/\/$/,'') + '/ai', {method:'POST', headers:{'Content-Type':'application/json','X-Device':deviceId,'X-Access':lsGet('access_code') || ''}, body: JSON.stringify(body)});
   const j = await res.json();
-  if(!res.ok){ if(j.limit) setUsed(AI_DAILY_LIMIT); throw new Error(j.error || res.statusText); }
+  if(!res.ok){
+    if(j.limit) setUsed(AI_DAILY_LIMIT);
+    if(j.auth){ lsSet('access_code', ''); showLock('Erişim kodun geçerli değil, tekrar gir.'); }
+    throw new Error(j.error || res.statusText);
+  }
   setUsed(typeof j.remaining === 'number' ? AI_DAILY_LIMIT - j.remaining : usedToday() + 1);
   return j;
 }
@@ -772,6 +788,7 @@ async function finishCheck(i){
 async function runCheck(hint){
   const c = lastCheck, out = $('aiAnswer'); if(!c) return;
   $('aiActions').classList.remove('show'); showQuota();
+
   out.innerHTML = '<span class="spin"></span>Çözümün inceleniyor…';
   try{
     const j = await callAI({image:c.b64, mode:'check', hint});
@@ -889,6 +906,43 @@ async function askGemini(b64){
 $('keySave').onclick = () => { const v = $('keyInput').value.replace(/\s+/g,''); if(v){ setKey(v); askGemini(lastB64); } };
 $('aiClose').onclick = () => $('aiSheet').classList.remove('open');
 showQuota();
+
+/* =====================  TELEFON ERİŞİM KİLİDİ  =====================
+   Telefonlarda uygulama, sahibinin verdiği kod girilene kadar kilitli kalır.
+   Gerçek koruma sunucudadır: kodsuz telefon istekleri yapay zekaya ulaşamaz. */
+const isPhone = !!(navigator.userAgentData && navigator.userAgentData.mobile) ||
+  /Android.+Mobile|iPhone|iPod|Windows Phone|IEMobile|Opera Mini/i.test(navigator.userAgent);
+async function checkAccess(code){
+  const res = await fetch(WORKER_URL.replace(/\/$/,'') + '/auth', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({code})});
+  return res.json().catch(() => ({ok:false, error:'Beklenmeyen cevap'}));
+}
+function showLock(msg, busy){
+  $('lock').classList.add('show');
+  $('lockMsg').textContent = msg || '';
+  $('lockForm').style.display = busy ? 'none' : '';
+  if(!busy) setTimeout(() => $('lockInput').focus(), 50);
+}
+$('lockForm').onsubmit = async e => {
+  e.preventDefault();
+  const code = $('lockInput').value.trim(); if(!code) return;
+  $('lockBtn').disabled = true; $('lockMsg').textContent = 'Kontrol ediliyor…';
+  try{
+    const j = await checkAccess(code);
+    if(j.ok){ lsSet('access_code', code); $('lock').classList.remove('show'); $('lockInput').value = ''; $('lockMsg').textContent = ''; }
+    else $('lockMsg').textContent = j.error || 'Kod yanlış';
+  }catch(_){ $('lockMsg').textContent = 'Sunucuya ulaşılamadı. İnternetini kontrol et.'; }
+  $('lockBtn').disabled = false;
+};
+(async function initAccess(){
+  if(!isPhone || !WORKER_URL) return;
+  showLock('Kontrol ediliyor…', true);
+  try{
+    const j = await checkAccess(lsGet('access_code') || '');
+    if(j.ok){ $('lock').classList.remove('show'); return; }
+    showLock(lsGet('access_code') ? 'Kayıtlı kodun artık geçerli değil.' : '');
+  }catch(_){ showLock('Sunucuya ulaşılamadı. İnternetini kontrol edip sayfayı yenile.', true); }
+})();
+
 
 /* =====================  YARDIMCI  ===================== */
 let tT; function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tT); tT = setTimeout(()=>t.classList.remove('show'), 2200); }
